@@ -29724,7 +29724,7 @@
     const userRole = currentUser.role || "tecnico";
     const roleConfig = ROLES_CONFIG[userRole] || ROLES_CONFIG["tecnico"];
     const isAdminOrDev = userRole === "admin" || userRole === "developer";
-    const [fullName, setFullName] = import_react8.default.useState(currentUser.full_name || fullUserRecord.fullName || "");
+    const [fullName, setFullName] = import_react8.default.useState(currentUser.full_name || currentUser.fullName || fullUserRecord.fullName || "");
     const [phone, setPhone] = import_react8.default.useState(currentUser.phone || fullUserRecord.phone || "");
     const [department, setDepartment] = import_react8.default.useState(currentUser.department || fullUserRecord.department || "Mantenimiento");
     const [avatarUrl, setAvatarUrl] = import_react8.default.useState(currentUser.avatarUrl || fullUserRecord.avatarUrl || "");
@@ -29732,6 +29732,23 @@
     const [confirmPassword, setConfirmPassword] = import_react8.default.useState("");
     const [showPasswordFields, setShowPasswordFields] = import_react8.default.useState(false);
     const [feedbackMsg, setFeedbackMsg] = import_react8.default.useState({ type: "", text: "" });
+    const wasOpenRef = import_react8.default.useRef(false);
+    import_react8.default.useEffect(() => {
+      if (isOpen && !wasOpenRef.current && currentUser) {
+        const record = (users || []).find(
+          (u) => u.id && u.id === currentUser.id || u.email && u.email.toLowerCase() === currentUser.email?.toLowerCase()
+        ) || {};
+        setFullName(currentUser.full_name || currentUser.fullName || record.fullName || record.full_name || "");
+        setPhone(currentUser.phone !== void 0 ? currentUser.phone : record.phone || "");
+        setDepartment(currentUser.department !== void 0 ? currentUser.department : record.department || "Direcci\xF3n de Mantenimiento");
+        setAvatarUrl(currentUser.avatarUrl !== void 0 ? currentUser.avatarUrl : record.avatarUrl || "");
+        setNewPassword("");
+        setConfirmPassword("");
+        setShowPasswordFields(false);
+        setFeedbackMsg({ type: "", text: "" });
+      }
+      wasOpenRef.current = isOpen;
+    }, [isOpen]);
     const fileInputRef = import_react8.default.useRef(null);
     const handleImageUpload = async (e) => {
       const file = e.target.files?.[0];
@@ -29767,13 +29784,18 @@
           return;
         }
       }
+      const finalName = fullName.trim() || currentUser.fullName || currentUser.full_name || "Usuario";
       const updatedUser = {
+        ...fullUserRecord,
         ...currentUser,
-        full_name: isAdminOrDev ? fullName.trim() : currentUser.full_name || fullUserRecord.fullName,
-        fullName: isAdminOrDev ? fullName.trim() : currentUser.full_name || fullUserRecord.fullName,
+        id: currentUser.id || fullUserRecord.id || "u-admin-001",
+        email: currentUser.email || fullUserRecord.email,
+        role: currentUser.role || fullUserRecord.role || "admin",
+        full_name: finalName,
+        fullName: finalName,
         phone: phone.trim(),
-        department: isAdminOrDev ? department.trim() : currentUser.department || fullUserRecord.department || "General",
-        avatarUrl,
+        department: department.trim() || "Direcci\xF3n de Mantenimiento",
+        avatarUrl: avatarUrl || "",
         ...showPasswordFields && newPassword ? { password: newPassword } : {}
       };
       onSaveProfile(updatedUser);
@@ -30104,6 +30126,8 @@
               full_name: matchedLocal.fullName || matchedLocal.full_name || matchedLocal.name,
               fullName: matchedLocal.fullName || matchedLocal.full_name || matchedLocal.name,
               role: matchedLocal.role || "tecnico",
+              phone: matchedLocal.phone || "",
+              department: matchedLocal.department || "",
               avatarUrl: matchedLocal.avatarUrl || ""
             };
             const token = "token-usr-" + matchedLocal.id;
@@ -30121,6 +30145,8 @@
             full_name: `${matchedDemo.label} (${matchedDemo.role.toUpperCase()})`,
             fullName: `${matchedDemo.label} (${matchedDemo.role.toUpperCase()})`,
             role: matchedDemo.role,
+            phone: "+52 (33) 3800-PARK",
+            department: "Direcci\xF3n de Mantenimiento",
             avatarUrl: ""
           };
           const token = "demo-token-" + matchedDemo.role;
@@ -32465,10 +32491,16 @@
         }
       }
     };
+    const currentUserRef = import_react21.default.useRef(currentUser);
     import_react21.default.useEffect(() => {
-      if (!currentUser) return;
+      currentUserRef.current = currentUser;
+    }, [currentUser]);
+    const currentUserId = currentUser?.id;
+    const currentUserEmail = currentUser?.email;
+    import_react21.default.useEffect(() => {
+      if (!currentUserId) return;
       const token = localStorage.getItem("cmms_auth_token");
-      initSocket(currentUser, token);
+      initSocket(currentUserRef.current, token);
       const unsubConn = onConnectionChange((status) => {
         setSocketStatus(status);
       });
@@ -32489,6 +32521,36 @@
             technicians: Array.isArray(serverData.technicians) && serverData.technicians.length > 0 ? serverData.technicians : prev.technicians,
             users: Array.isArray(serverData.users) && serverData.users.length > 0 ? serverData.users : prev.users
           }));
+          if (Array.isArray(serverData.users) && serverData.users.length > 0) {
+            setCurrentUser((prevUser) => {
+              if (!prevUser) return null;
+              const cleanEmail = (prevUser.email || "").toLowerCase().trim();
+              const matched = serverData.users.find(
+                (u) => u.id && u.id === prevUser.id || u.email && u.email.toLowerCase().trim() === cleanEmail
+              );
+              if (matched) {
+                const newName = matched.fullName || matched.full_name || prevUser.fullName;
+                const newPhone = matched.phone !== void 0 ? matched.phone : prevUser.phone || "";
+                const newDept = matched.department !== void 0 ? matched.department : prevUser.department || "";
+                const newAvatar = matched.avatarUrl !== void 0 ? matched.avatarUrl : prevUser.avatarUrl || "";
+                if (prevUser.fullName === newName && prevUser.phone === newPhone && prevUser.department === newDept && prevUser.avatarUrl === newAvatar) {
+                  return prevUser;
+                }
+                const merged = {
+                  ...prevUser,
+                  ...matched,
+                  fullName: newName,
+                  full_name: newName,
+                  phone: newPhone,
+                  department: newDept,
+                  avatarUrl: newAvatar
+                };
+                localStorage.setItem("cmms_user", JSON.stringify(merged));
+                return merged;
+              }
+              return prevUser;
+            });
+          }
         }
       });
       const unsubWoSaved = onSocket("wo:saved", (payload) => {
@@ -32607,7 +32669,33 @@
           }
           return { ...prev, users: updated };
         });
-        if (isNew && sender?.id !== currentUser?.id) {
+        setCurrentUser((prevUser) => {
+          if (!prevUser) return null;
+          const cleanUserEmail = (user.email || "").toLowerCase().trim();
+          const cleanCurrentEmail = (prevUser.email || "").toLowerCase().trim();
+          if (user.id && user.id === prevUser.id || cleanUserEmail && cleanUserEmail === cleanCurrentEmail) {
+            const newName = user.fullName || user.full_name || prevUser.fullName;
+            const newPhone = user.phone !== void 0 ? user.phone : prevUser.phone || "";
+            const newDept = user.department !== void 0 ? user.department : prevUser.department || "";
+            const newAvatar = user.avatarUrl !== void 0 ? user.avatarUrl : prevUser.avatarUrl || "";
+            if (prevUser.fullName === newName && prevUser.phone === newPhone && prevUser.department === newDept && prevUser.avatarUrl === newAvatar) {
+              return prevUser;
+            }
+            const merged = {
+              ...prevUser,
+              ...user,
+              fullName: newName,
+              full_name: newName,
+              phone: newPhone,
+              department: newDept,
+              avatarUrl: newAvatar
+            };
+            localStorage.setItem("cmms_user", JSON.stringify(merged));
+            return merged;
+          }
+          return prevUser;
+        });
+        if (isNew && sender?.id !== currentUserRef.current?.id) {
           addToast({
             type: "info",
             title: "Nuevo Usuario Registrado",
@@ -32625,13 +32713,13 @@
       const unsubResetReqNew = onSocket("password_reset_request:new", (payload) => {
         const { request } = payload || {};
         if (!request) return;
-        if (currentUser?.role === "admin" || currentUser?.role === "developer") {
+        if (currentUserRef.current?.role === "admin" || currentUserRef.current?.role === "developer") {
           addToast({
             type: "warning",
             title: `\u{1F511} Solicitud de Contrase\xF1a: ${request.folio}`,
             message: `${request.fullName} (${request.email}) solicit\xF3 restablecimiento de acceso.`,
             actionLabel: "Ver Usuarios",
-            onAction: () => setCurrentTab("users")
+            onAction: () => setActiveTab("users")
           });
         }
       });
@@ -32667,18 +32755,23 @@
         unsubAuditLog();
         disconnectSocket();
       };
-    }, [currentUser, addToast]);
-    const handleSaveProfile = (updatedProfile) => {
+    }, [currentUserId, currentUserEmail, addToast]);
+    const handleSaveProfile = async (updatedProfile) => {
+      const profileToSave = {
+        ...updatedProfile,
+        fullName: updatedProfile.fullName || updatedProfile.full_name,
+        full_name: updatedProfile.fullName || updatedProfile.full_name
+      };
       setCurrentUser((prev) => {
-        const merged = { ...prev, ...updatedProfile };
+        const merged = { ...prev, ...profileToSave };
         localStorage.setItem("cmms_user", JSON.stringify(merged));
         return merged;
       });
       setData((prev) => {
         const usersList = prev.users || [];
         const updatedUsers = usersList.map((u) => {
-          if (u.id && u.id === updatedProfile.id || u.email && u.email.toLowerCase() === updatedProfile.email?.toLowerCase()) {
-            return { ...u, ...updatedProfile };
+          if (u.id && u.id === profileToSave.id || u.email && u.email.toLowerCase() === profileToSave.email?.toLowerCase()) {
+            return { ...u, ...profileToSave };
           }
           return u;
         });
@@ -32686,6 +32779,29 @@
           ...prev,
           users: updatedUsers
         };
+      });
+      try {
+        await fetch("/api/v1/users", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(profileToSave)
+        });
+      } catch (err) {
+        console.warn("[Profile] Error al guardar perfil en servidor:", err.message);
+      }
+      emitSocket("user:save", {
+        user: profileToSave,
+        sender: {
+          id: currentUser?.id,
+          name: profileToSave.fullName || currentUser?.name || "Usuario",
+          role: currentUser?.role
+        }
+      });
+      addToast({
+        type: "success",
+        title: "Perfil Guardado",
+        desc: "Tus datos fueron actualizados y sincronizados con \xE9xito.",
+        iconName: "user"
       });
     };
     const handleSaveAsset = (newOrUpdatedAsset) => {
@@ -32857,13 +32973,27 @@
       }
     }, [currentUser, activeTab]);
     const handleLoginSuccess = (user) => {
-      setCurrentUser(user);
-      const roleConfig = ROLES_CONFIG[user.role] || ROLES_CONFIG["admin"];
+      const localDbUsers = data?.users || getStoredData()?.users || [];
+      const cleanEmail = (user.email || "").toLowerCase().trim();
+      const storedMatch = localDbUsers.find(
+        (u) => u.id && u.id === user.id || u.email && u.email.toLowerCase().trim() === cleanEmail
+      );
+      const mergedUser = {
+        ...storedMatch || {},
+        ...user,
+        fullName: user.fullName || user.full_name || storedMatch?.fullName || storedMatch?.full_name,
+        full_name: user.full_name || user.fullName || storedMatch?.full_name || storedMatch?.fullName,
+        phone: user.phone || storedMatch?.phone || "",
+        department: user.department || storedMatch?.department || "Direcci\xF3n de Mantenimiento"
+      };
+      setCurrentUser(mergedUser);
+      localStorage.setItem("cmms_user", JSON.stringify(mergedUser));
+      const roleConfig = ROLES_CONFIG[mergedUser.role] || ROLES_CONFIG["admin"];
       setActiveTab(roleConfig.defaultModule || "dashboard");
       addToast({
         type: "success",
-        title: `\xA1Bienvenido, ${user.full_name || user.fullName || user.email}!`,
-        desc: `Sesi\xF3n iniciada como ${roleConfig.name || user.role}.`,
+        title: `\xA1Bienvenido, ${mergedUser.full_name || mergedUser.fullName || mergedUser.email}!`,
+        desc: `Sesi\xF3n iniciada como ${roleConfig.name || mergedUser.role}.`,
         iconName: "user"
       });
     };

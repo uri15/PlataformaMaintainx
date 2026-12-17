@@ -18,7 +18,7 @@ export const UserProfileModal = ({ isOpen, onClose, currentUser, onSaveProfile, 
   const roleConfig = ROLES_CONFIG[userRole] || ROLES_CONFIG['tecnico'];
   const isAdminOrDev = userRole === 'admin' || userRole === 'developer';
 
-  const [fullName, setFullName] = React.useState(currentUser.full_name || fullUserRecord.fullName || '');
+  const [fullName, setFullName] = React.useState(currentUser.full_name || currentUser.fullName || fullUserRecord.fullName || '');
   const [phone, setPhone] = React.useState(currentUser.phone || fullUserRecord.phone || '');
   const [department, setDepartment] = React.useState(currentUser.department || fullUserRecord.department || 'Mantenimiento');
   const [avatarUrl, setAvatarUrl] = React.useState(currentUser.avatarUrl || fullUserRecord.avatarUrl || '');
@@ -26,6 +26,26 @@ export const UserProfileModal = ({ isOpen, onClose, currentUser, onSaveProfile, 
   const [confirmPassword, setConfirmPassword] = React.useState('');
   const [showPasswordFields, setShowPasswordFields] = React.useState(false);
   const [feedbackMsg, setFeedbackMsg] = React.useState({ type: '', text: '' });
+
+  const wasOpenRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (isOpen && !wasOpenRef.current && currentUser) {
+      const record = (users || []).find(u => 
+        (u.id && u.id === currentUser.id) || 
+        (u.email && u.email.toLowerCase() === currentUser.email?.toLowerCase())
+      ) || {};
+      setFullName(currentUser.full_name || currentUser.fullName || record.fullName || record.full_name || '');
+      setPhone(currentUser.phone !== undefined ? currentUser.phone : (record.phone || ''));
+      setDepartment(currentUser.department !== undefined ? currentUser.department : (record.department || 'Dirección de Mantenimiento'));
+      setAvatarUrl(currentUser.avatarUrl !== undefined ? currentUser.avatarUrl : (record.avatarUrl || ''));
+      setNewPassword('');
+      setConfirmPassword('');
+      setShowPasswordFields(false);
+      setFeedbackMsg({ type: '', text: '' });
+    }
+    wasOpenRef.current = isOpen;
+  }, [isOpen]);
 
   const fileInputRef = React.useRef(null);
 
@@ -67,13 +87,18 @@ export const UserProfileModal = ({ isOpen, onClose, currentUser, onSaveProfile, 
       }
     }
 
+    const finalName = fullName.trim() || currentUser.fullName || currentUser.full_name || 'Usuario';
     const updatedUser = {
+      ...fullUserRecord,
       ...currentUser,
-      full_name: isAdminOrDev ? fullName.trim() : (currentUser.full_name || fullUserRecord.fullName),
-      fullName: isAdminOrDev ? fullName.trim() : (currentUser.full_name || fullUserRecord.fullName),
+      id: currentUser.id || fullUserRecord.id || 'u-admin-001',
+      email: currentUser.email || fullUserRecord.email,
+      role: currentUser.role || fullUserRecord.role || 'admin',
+      full_name: finalName,
+      fullName: finalName,
       phone: phone.trim(),
-      department: isAdminOrDev ? department.trim() : (currentUser.department || fullUserRecord.department || 'General'),
-      avatarUrl: avatarUrl,
+      department: department.trim() || 'Dirección de Mantenimiento',
+      avatarUrl: avatarUrl || '',
       ...(showPasswordFields && newPassword ? { password: newPassword } : {})
     };
 

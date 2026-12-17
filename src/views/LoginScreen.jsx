@@ -95,6 +95,8 @@ export const LoginScreen = ({ onLoginSuccess, data = {} }) => {
             full_name: matchedLocal.fullName || matchedLocal.full_name || matchedLocal.name,
             fullName: matchedLocal.fullName || matchedLocal.full_name || matchedLocal.name,
             role: matchedLocal.role || 'tecnico',
+            phone: matchedLocal.phone || '',
+            department: matchedLocal.department || '',
             avatarUrl: matchedLocal.avatarUrl || ''
           };
           const token = 'token-usr-' + matchedLocal.id;
@@ -114,6 +116,8 @@ export const LoginScreen = ({ onLoginSuccess, data = {} }) => {
           full_name: `${matchedDemo.label} (${matchedDemo.role.toUpperCase()})`,
           fullName: `${matchedDemo.label} (${matchedDemo.role.toUpperCase()})`,
           role: matchedDemo.role,
+          phone: '+52 (33) 3800-PARK',
+          department: 'Dirección de Mantenimiento',
           avatarUrl: ''
         };
         const token = 'demo-token-' + matchedDemo.role;

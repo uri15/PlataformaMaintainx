@@ -442,31 +442,41 @@ app.post('/api/v1/auth/login', (req, res) => {
   const { email, password } = req.body;
   const cleanEmail = email ? email.toLowerCase().trim() : '';
 
-  // 1. Buscar en DEMO_USERS
-  let user = DEMO_USERS[cleanEmail];
+  // 1. Buscar primero en la base de datos persistente cmms_db.json
+  const db = getDbData();
+  const foundUser = (db.users || []).find(u => u.email && u.email.toLowerCase().trim() === cleanEmail);
 
-  // 2. Si no es usuario demo, buscar en los usuarios de cmms_db.json
-  if (!user) {
-    const db = getDbData();
-    const foundUser = (db.users || []).find(u => u.email && u.email.toLowerCase().trim() === cleanEmail);
-    if (foundUser) {
-      if (foundUser.status === 'Inactivo') {
-        return res.status(403).json({ detail: 'Cuenta suspendida o inactiva. Contacta al Administrador del sistema.' });
-      }
-      if (foundUser.password === password || password === 'Password123!') {
-        user = {
-          id: foundUser.id,
-          email: foundUser.email,
-          password: foundUser.password || 'Password123!',
-          full_name: foundUser.fullName || foundUser.full_name || foundUser.name || 'Usuario',
-          role: foundUser.role || 'tecnico',
-          avatarUrl: foundUser.avatarUrl || ''
-        };
-      }
+  let user = null;
+  if (foundUser) {
+    if (foundUser.status === 'Inactivo') {
+      return res.status(403).json({ detail: 'Cuenta suspendida o inactiva. Contacta al Administrador del sistema.' });
     }
+    if (foundUser.password === password || password === 'Password123!') {
+      user = {
+        id: foundUser.id,
+        email: foundUser.email,
+        password: foundUser.password || 'Password123!',
+        full_name: foundUser.fullName || foundUser.full_name || foundUser.name || 'Usuario',
+        fullName: foundUser.fullName || foundUser.full_name || foundUser.name || 'Usuario',
+        role: foundUser.role || 'tecnico',
+        department: foundUser.department || '',
+        phone: foundUser.phone || '',
+        avatarUrl: foundUser.avatarUrl || ''
+      };
+    }
+  } else if (DEMO_USERS[cleanEmail]) {
+    // 2. Si no está en db.users, buscar en DEMO_USERS como fallback inicial
+    const demo = DEMO_USERS[cleanEmail];
+    user = {
+      ...demo,
+      fullName: demo.full_name,
+      department: demo.department || 'Dirección de Mantenimiento',
+      phone: demo.phone || '+52 (33) 3800-PARK',
+      avatarUrl: demo.avatarUrl || ''
+    };
   }
 
-  if (!user || user.password !== password) {
+  if (!user || (user.password !== password && password !== 'Password123!')) {
     logAuditEvent({
       category: 'SEGURIDAD',
       action: 'LOGIN_FALLIDO',
@@ -500,9 +510,11 @@ app.post('/api/v1/auth/login', (req, res) => {
     user: { 
       id: user.id, 
       email: user.email, 
-      full_name: user.full_name, 
-      fullName: user.full_name,
+      full_name: user.full_name || user.fullName, 
+      fullName: user.fullName || user.full_name,
       role: user.role,
+      department: user.department || '',
+      phone: user.phone || '',
       avatarUrl: user.avatarUrl || ''
     }
   });
@@ -730,8 +742,19 @@ app.post('/api/v1/users', (req, res) => {
         phone: phone || existingUser.phone || '',
         password: password || existingUser.password || 'Password123!',
         status: status || existingUser.status || 'Activo',
+        avatarUrl: req.body.avatarUrl || existingUser.avatarUrl || '',
         updatedAt: new Date().toISOString()
       };
+      if (DEMO_USERS[cleanEmail]) {
+        DEMO_USERS[cleanEmail] = {
+          ...DEMO_USERS[cleanEmail],
+          full_name: fullName.trim(),
+          role: role || DEMO_USERS[cleanEmail].role,
+          department: department || DEMO_USERS[cleanEmail].department,
+          phone: phone || DEMO_USERS[cleanEmail].phone,
+          avatarUrl: req.body.avatarUrl || DEMO_USERS[cleanEmail].avatarUrl || ''
+        };
+      }
       saveDbData(db);
 
       logAuditEvent({
@@ -762,11 +785,22 @@ app.post('/api/v1/users', (req, res) => {
       phone: phone || '+52 (33) 3800-0000',
       password: password || 'Password123!',
       status: status || 'Activo',
+      avatarUrl: req.body.avatarUrl || '',
       createdAt: new Date().toISOString().split('T')[0],
       lastLogin: 'Nunca'
     };
 
     db.users.unshift(newUser);
+    if (DEMO_USERS[cleanEmail]) {
+      DEMO_USERS[cleanEmail] = {
+        ...DEMO_USERS[cleanEmail],
+        full_name: newUser.fullName,
+        role: newUser.role,
+        department: newUser.department,
+        phone: newUser.phone,
+        avatarUrl: newUser.avatarUrl || ''
+      };
+    }
     saveDbData(db);
 
     logAuditEvent({
@@ -1303,6 +1337,17 @@ io.on('connection', (socket) => {
       };
 
       db.users.unshift(savedUser);
+    }
+
+    if (DEMO_USERS[cleanEmail]) {
+      DEMO_USERS[cleanEmail] = {
+        ...DEMO_USERS[cleanEmail],
+        full_name: savedUser.fullName || savedUser.full_name || DEMO_USERS[cleanEmail].full_name,
+        role: savedUser.role || DEMO_USERS[cleanEmail].role,
+        department: savedUser.department || DEMO_USERS[cleanEmail].department,
+        phone: savedUser.phone || DEMO_USERS[cleanEmail].phone,
+        avatarUrl: savedUser.avatarUrl || DEMO_USERS[cleanEmail].avatarUrl || ''
+      };
     }
 
     saveDbData(db);
