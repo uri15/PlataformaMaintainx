@@ -1,16 +1,14 @@
-version: '3.8'
-
 services:
   cmms-app:
     build: .
     container_name: plataforma-park-cmms
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "${PORT:-8000}:8000"
     environment:
       - NODE_ENV=production
       - PORT=8000
-      - JWT_SECRET=cmms_park_super_secret_jwt_key_2026_plataformapark_platform
+      - JWT_SECRET=${JWT_SECRET:-cambia_este_secreto_jwt_en_archivo_env}
     volumes:
       # Volúmenes persistentes para no perder fotos ni datos de la BD al reiniciar
       - cmms_uploads:/app/uploads

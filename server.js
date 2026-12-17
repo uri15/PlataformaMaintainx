@@ -69,10 +69,14 @@ const avatarsDir = path.join(uploadsDir, 'avatars');
 app.use('/uploads', express.static(uploadsDir));
 app.use(express.static(__dirname));
 
-// Empaquetador automático en caliente con esbuild para arquitectura modular
-const esbuild = require('esbuild');
+// Empaquetador automático en caliente con esbuild solo en desarrollo
 async function startBundler() {
+  if (process.env.NODE_ENV === 'production') {
+    console.log('📦 [Producción] Sirviendo bundle precompilado -> dist/bundle.js');
+    return;
+  }
   try {
+    const esbuild = require('esbuild');
     const ctx = await esbuild.context({
       entryPoints: ['src/main.jsx'],
       bundle: true,
@@ -84,7 +88,7 @@ async function startBundler() {
     await ctx.watch();
     console.log('⚡ [esbuild] Compilación instantánea activa (<30ms) -> dist/bundle.js');
   } catch (e) {
-    console.error('[esbuild] Error al iniciar watcher:', e.message);
+    console.warn('[esbuild] Watcher no iniciado:', e.message);
   }
 }
 startBundler();
@@ -395,9 +399,18 @@ function matchRoutePattern(pattern, requestPath) {
   return new RegExp(regexStr).test(cleanPath);
 }
 
+// Endpoint de Healthcheck para Docker, balanceadores y monitoreo
+app.get('/api/v1/health', (req, res) => {
+  res.json({
+    status: 'ok',
+    env: process.env.NODE_ENV || 'development',
+    uptime: Math.floor(process.uptime())
+  });
+});
+
 // MIDDLEWARE DE AUTENTICACIÓN JWT & AUTORIZACIÓN RBAC
 app.use((req, res, next) => {
-  if (req.path.startsWith('/api/v1/auth/') || req.path.startsWith('/api/v1/upload') || req.path.startsWith('/api/v1/users') || req.path.startsWith('/api/v1/admin/') || req.path.startsWith('/api/v1/audit') || !req.path.startsWith('/api/')) {
+  if (req.path === '/api/v1/health' || req.path.startsWith('/api/v1/auth/') || req.path.startsWith('/api/v1/upload') || req.path.startsWith('/api/v1/users') || req.path.startsWith('/api/v1/admin/') || req.path.startsWith('/api/v1/audit') || !req.path.startsWith('/api/')) {
     return next();
   }
 
